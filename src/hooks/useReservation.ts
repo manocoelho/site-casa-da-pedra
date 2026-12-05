@@ -12,6 +12,7 @@ import {
 import type { DateRange } from "react-day-picker";
 import { getBrowserReservationsService } from "@/services/reservations";
 import { getBrowserPricingService } from "@/services/pricing";
+import { getFlatBasePrices, resolveNightPrice } from "@/lib/pricing";
 import { playSuccessChime } from "@/lib/sound";
 import type { Reservation } from "@/types/entities";
 import type { OccupiedDateRange } from "@/types/reservations";
@@ -26,6 +27,7 @@ import type {
 interface UseReservationOptions {
   flatId: string;
   precoDiaria: number | string;
+  precoFimDeSemana?: number | string | null;
   pixDiscountPercent?: number;
   maxInstallments?: number;
   onSuccess?: (reservation: Reservation) => void;
@@ -44,6 +46,7 @@ export function formatCpfInput(value: string): string {
 export function useReservation({
   flatId,
   precoDiaria,
+  precoFimDeSemana,
   pixDiscountPercent = 10,
   maxInstallments = 6,
   onSuccess,
@@ -67,7 +70,14 @@ export function useReservation({
   const [paidAmount, setPaidAmount] = useState<number | null>(null);
   const [paidMethod, setPaidMethod] = useState<PaymentMethod | null>(null);
 
-  const pricePerNight = Number(precoDiaria) || 0;
+  const { weekdayPrice, weekendPrice, hasDifferentWeekendPrice } = useMemo(
+    () =>
+      getFlatBasePrices({
+        preco_diaria: precoDiaria,
+        preco_fim_de_semana: precoFimDeSemana,
+      }),
+    [precoDiaria, precoFimDeSemana],
+  );
 
   // Carrega intervalos ocupados e preços personalizados do banco
   const loadAvailability = useCallback(async () => {
@@ -295,15 +305,21 @@ export function useReservation({
 
   // Retorna o preço aplicável para uma determinada data
   const getPriceForDate = useCallback(
-    (date: Date): { price: number; isCustom: boolean } => {
+    (date: Date): { price: number; isCustom: boolean; isWeekend: boolean } => {
       const key = format(date, "yyyy-MM-dd");
-      const custom = datePricesMap[key];
-      if (typeof custom === "number" && Number.isFinite(custom)) {
-        return { price: custom, isCustom: true };
-      }
-      return { price: pricePerNight, isCustom: false };
+      const resolved = resolveNightPrice(
+        key,
+        weekdayPrice,
+        weekendPrice,
+        datePricesMap,
+      );
+      return {
+        price: resolved.price,
+        isCustom: resolved.isCustom,
+        isWeekend: resolved.isWeekend,
+      };
     },
-    [datePricesMap, pricePerNight],
+    [datePricesMap, weekdayPrice, weekendPrice],
   );
 
   // Calcula noites e detalhamento noite a noite
@@ -319,22 +335,31 @@ export function useReservation({
     for (let i = 0; i < nights; i++) {
       const day = addDays(startOfDay(dateRange.from), i);
       const dateStr = format(day, "yyyy-MM-dd");
-      const customPrice = datePricesMap[dateStr];
-      const isCustom =
-        typeof customPrice === "number" && Number.isFinite(customPrice);
+      const resolved = resolveNightPrice(
+        dateStr,
+        weekdayPrice,
+        weekendPrice,
+        datePricesMap,
+      );
       list.push({
         date: dateStr,
-        price: isCustom ? customPrice : pricePerNight,
-        isCustom,
+        price: resolved.price,
+        isCustom: resolved.isCustom,
+        isWeekend: resolved.isWeekend,
       });
     }
     return list;
-  }, [dateRange, nights, datePricesMap, pricePerNight]);
+  }, [dateRange, nights, datePricesMap, weekdayPrice, weekendPrice]);
 
-  const hasCustomPricesInSelection = useMemo(
-    () => nightlyBreakdown.some((item) => item.isCustom),
-    [nightlyBreakdown],
-  );
+  const hasCustomPricesInSelection = useMemo(() => {
+    if (nightlyBreakdown.length === 0) return false;
+    const hasCustom = nightlyBreakdown.some((item) => item.isCustom);
+    if (hasCustom) return true;
+    const firstPrice = nightlyBreakdown[0].price;
+    return nightlyBreakdown.some(
+      (item) => Math.abs(item.price - firstPrice) >= 0.01,
+    );
+  }, [nightlyBreakdown]);
 
   const totalPrice = useMemo(() => {
     if (nightlyBreakdown.length === 0) return 0;
@@ -482,6 +507,9 @@ export function useReservation({
     isDateOccupied,
     isLoadingAvailability,
     nights,
+    weekdayPrice,
+    weekendPrice,
+    hasDifferentWeekendPrice,
     totalPrice,
     pixDiscountPercent,
     pixDiscountAmount,

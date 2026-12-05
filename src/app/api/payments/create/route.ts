@@ -9,12 +9,14 @@ import {
   isValidCpf,
 } from "@/lib/mercadopago";
 import { sendReservationNotification } from "@/lib/email";
+import { getFlatBasePrices, resolveNightPrice } from "@/lib/pricing";
 import type { CreatePaymentRequest, CreatePaymentResponse } from "@/types";
 
 function calculateStayTotal(
   dataInicio: string,
   dataFim: string,
-  basePricePerNight: number,
+  weekdayPricePerNight: number,
+  weekendPricePerNight: number,
   customPrices: Record<string, number>,
 ): { nights: number; total: number } {
   const start = startOfDay(parseISO(dataInicio));
@@ -25,11 +27,13 @@ function calculateStayTotal(
   let total = 0;
   for (let i = 0; i < nights; i++) {
     const dayStr = format(addDays(start, i), "yyyy-MM-dd");
-    const custom = customPrices[dayStr];
-    total +=
-      typeof custom === "number" && Number.isFinite(custom)
-        ? custom
-        : basePricePerNight;
+    const resolved = resolveNightPrice(
+      dayStr,
+      weekdayPricePerNight,
+      weekendPricePerNight,
+      customPrices,
+    );
+    total += resolved.price;
   }
   return { nights, total: Math.round(total * 100) / 100 };
 }
@@ -121,10 +125,10 @@ export async function POST(request: Request) {
       // Ignora caso a migration ainda não tenha sido executada
     }
 
-    // Busca dados do flat
+    // Busca dados do flat (inclui preco_diaria e preco_fim_de_semana quando disponível)
     const { data: flat, error: flatError } = await adminSupabase
       .from("flats")
-      .select("id, titulo, preco_diaria, max_hospedes")
+      .select("*")
       .eq("id", flatId)
       .single();
 
@@ -207,10 +211,12 @@ export async function POST(request: Request) {
       // Ignora se tabela flat_date_prices não existir
     }
 
+    const { weekdayPrice, weekendPrice } = getFlatBasePrices(flat);
     const { nights, total: originalAmount } = calculateStayTotal(
       dataInicio,
       dataFim,
-      Number(flat.preco_diaria),
+      weekdayPrice,
+      weekendPrice,
       customPrices,
     );
 

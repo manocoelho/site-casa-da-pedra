@@ -50,15 +50,34 @@ export function createFlatsService(supabase: TypedSupabaseClient) {
     },
 
     /**
-     * Atualiza dados de um flat (título, descrição, preço, max_hospedes).
+     * Atualiza dados de um flat (título, descrição, preço dias úteis, preço fim de semana, max_hospedes).
      */
     async update(id: string, values: Partial<FlatUpdate>): Promise<Flat | null> {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from("flats")
         .update(values)
         .eq("id", id)
         .select("*")
         .single();
+
+      // Fallback caso a coluna preco_fim_de_semana ainda não tenha sido criada no banco
+      if (
+        error &&
+        "preco_fim_de_semana" in values &&
+        (error.code === "PGRST204" ||
+          error.code === "42703" ||
+          error.message?.includes("preco_fim_de_semana"))
+      ) {
+        const { preco_fim_de_semana: _omit, ...restValues } = values;
+        const retry = await supabase
+          .from("flats")
+          .update(restValues)
+          .eq("id", id)
+          .select("*")
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error) {
         console.error(`[flats] update ${id}:`, error.message);
@@ -68,18 +87,92 @@ export function createFlatsService(supabase: TypedSupabaseClient) {
     },
 
     /**
+     * Atualiza especificamente o preço base individual de um flat dividido entre
+     * dias úteis (segunda à sexta) e dias não úteis / final de semana (sábado e domingo).
+     */
+    async updateBasePrices(
+      flatId: string,
+      prices: { weekdayPrice: number; weekendPrice: number },
+    ): Promise<{
+      ok: boolean;
+      flat?: Flat;
+      schemaMissing?: boolean;
+      error?: string;
+    }> {
+      if (typeof window !== "undefined") {
+        try {
+          const response = await fetch("/api/admin/flats/base-price", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              flatId,
+              weekdayPrice: prices.weekdayPrice,
+              weekendPrice: prices.weekendPrice,
+            }),
+          });
+          const result = (await response.json()) as {
+            ok?: boolean;
+            flat?: Flat;
+            schemaMissing?: boolean;
+            error?: string;
+          };
+          return {
+            ok: Boolean(response.ok && result.ok),
+            flat: result.flat,
+            schemaMissing: result.schemaMissing,
+            error: result.error,
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            error:
+              err instanceof Error
+                ? err.message
+                : "Erro de conexão ao salvar preço base.",
+          };
+        }
+      }
+
+      const updated = await this.update(flatId, {
+        preco_diaria: prices.weekdayPrice,
+        preco_fim_de_semana: prices.weekendPrice,
+      });
+      return updated
+        ? { ok: true, flat: updated }
+        : { ok: false, error: "Não foi possível atualizar o preço base." };
+    },
+
+    /**
      * Cadastra um novo flat no banco de dados.
      */
     async create(values: FlatInsert): Promise<Flat> {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from("flats")
         .insert(values)
         .select("*")
         .single();
 
-      if (error) {
-        console.error("[flats] create:", error.message);
-        throw new Error(`Falha ao cadastrar flat: ${error.message}`);
+      // Fallback caso a coluna preco_fim_de_semana ainda não exista no banco
+      if (
+        error &&
+        "preco_fim_de_semana" in values &&
+        (error.code === "PGRST204" ||
+          error.code === "42703" ||
+          error.message?.includes("preco_fim_de_semana"))
+      ) {
+        const { preco_fim_de_semana: _omit, ...restValues } = values;
+        const retry = await supabase
+          .from("flats")
+          .insert(restValues)
+          .select("*")
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
+
+      if (error || !data) {
+        console.error("[flats] create:", error?.message);
+        throw new Error(`Falha ao cadastrar flat: ${error?.message || "Erro desconhecido"}`);
       }
       return data;
     },

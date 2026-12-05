@@ -26,19 +26,27 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CopyIcon,
+  PencilIcon,
   SparklesIcon,
   TrashIcon,
 } from "@/components/ui/icons";
+import { FlatBasePriceModal } from "@/components/admin/FlatBasePriceModal";
 import { formatCurrency } from "@/lib/format";
+import {
+  getBasePriceForDate,
+  getFlatBasePrices,
+  resolveNightPrice,
+} from "@/lib/pricing";
 import { getBrowserPricingService } from "@/services/pricing";
 import { getBrowserReservationsService } from "@/services/reservations";
 import { revalidateFlatsCache } from "@/app/admin/actions";
-import type { FlatWithPhotos } from "@/types/entities";
+import type { Flat, FlatWithPhotos } from "@/types/entities";
 import type { DatePriceMap, FlatDatePrice } from "@/types/pricing";
 import type { OccupiedDateRange } from "@/types/reservations";
 
 interface AdminPricingManagerProps {
   flats: FlatWithPhotos[];
+  onFlatUpdated?: (updatedFlat: Flat) => void;
 }
 
 const PRICING_MIGRATION_SQL = `-- Execute no SQL Editor do Supabase:
@@ -88,8 +96,12 @@ function formatBrDate(isoDate: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
-export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
+export function AdminPricingManager({
+  flats,
+  onFlatUpdated,
+}: AdminPricingManagerProps) {
   const [selectedFlatId, setSelectedFlatId] = useState<string>(flats[0]?.id || "");
+  const [isBasePriceModalOpen, setIsBasePriceModalOpen] = useState<boolean>(false);
   const [currentMonth, setCurrentMonth] = useState<Date>(() => startOfMonth(new Date()));
   const [selectionMode, setSelectionMode] = useState<"single" | "multiple">("single");
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
@@ -115,7 +127,17 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
     [flats, selectedFlatId],
   );
 
-  const basePrice = Number(activeFlat?.preco_diaria) || 0;
+  const {
+    weekdayPrice: baseWeekdayPrice,
+    weekendPrice: baseWeekendPrice,
+    hasDifferentWeekendPrice,
+  } = useMemo(
+    () =>
+      getFlatBasePrices(
+        activeFlat || { preco_diaria: 0, preco_fim_de_semana: 0 },
+      ),
+    [activeFlat],
+  );
 
   const datePricesMap = useMemo<DatePriceMap>(() => {
     const map: DatePriceMap = {};
@@ -185,7 +207,12 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
 
     if (selectionMode === "single") {
       setSelectedDates([dateIso]);
-      const currentVal = datePricesMap[dateIso] ?? basePrice;
+      const currentVal = resolveNightPrice(
+        dateIso,
+        baseWeekdayPrice,
+        baseWeekendPrice,
+        datePricesMap,
+      ).price;
       setPriceInput(currentVal.toFixed(2).replace(".", ","));
       setTimeout(() => {
         priceInputRef.current?.focus();
@@ -196,10 +223,15 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
         const exists = prev.includes(dateIso);
         const next = exists ? prev.filter((d) => d !== dateIso) : [...prev, dateIso].sort();
         if (next.length === 1) {
-          const val = datePricesMap[next[0]] ?? basePrice;
+          const val = resolveNightPrice(
+            next[0],
+            baseWeekdayPrice,
+            baseWeekendPrice,
+            datePricesMap,
+          ).price;
           setPriceInput(val.toFixed(2).replace(".", ","));
         } else if (next.length > 1 && !priceInput) {
-          setPriceInput(basePrice.toFixed(2).replace(".", ","));
+          setPriceInput(baseWeekdayPrice.toFixed(2).replace(".", ","));
         }
         return next;
       });
@@ -226,7 +258,7 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
     setSelectedDates(isoList);
     setCurrentMonth(startOfMonth(start));
     if (!priceInput) {
-      setPriceInput(basePrice.toFixed(2).replace(".", ","));
+      setPriceInput(baseWeekdayPrice.toFixed(2).replace(".", ","));
     }
     setError(null);
     setSuccessMsg(`${isoList.length} ${isoList.length === 1 ? "data selecionada" : "datas selecionadas"}. Digite o valor abaixo e clique em Salvar.`);
@@ -303,11 +335,19 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
       await loadFlatPricingData(activeFlat.id);
       await revalidateFlatsCache().catch(() => null);
 
-      setPriceInput(basePrice.toFixed(2).replace(".", ","));
+      const restoredDefault =
+        datesToRestore.length === 1
+          ? getBasePriceForDate(
+              datesToRestore[0],
+              baseWeekdayPrice,
+              baseWeekendPrice,
+            )
+          : baseWeekdayPrice;
+      setPriceInput(restoredDefault.toFixed(2).replace(".", ","));
       setSuccessMsg(
         datesToRestore.length === 1
-          ? `Preço do dia ${formatBrDate(datesToRestore[0])} restaurado para o valor padrão (${formatCurrency(basePrice)}).`
-          : `Preço padrão (${formatCurrency(basePrice)}) restaurado em ${datesToRestore.length} datas.`,
+          ? `Preço do dia ${formatBrDate(datesToRestore[0])} restaurado para o valor base (${formatCurrency(restoredDefault)}).`
+          : `Preço base restaurado em ${datesToRestore.length} datas.`,
       );
     } finally {
       setIsSaving(false);
@@ -383,6 +423,7 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
         <div className="flex flex-wrap items-center gap-2">
           {flats.map((flat) => {
             const isSelected = activeFlat?.id === flat.id;
+            const prices = getFlatBasePrices(flat);
             return (
               <button
                 key={flat.id}
@@ -402,44 +443,102 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
                       : "bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400"
                   }`}
                 >
-                  Base: {formatCurrency(flat.preco_diaria)}
+                  {prices.hasDifferentWeekendPrice
+                    ? `${formatCurrency(prices.weekdayPrice)} / ${formatCurrency(prices.weekendPrice)}`
+                    : `Base: ${formatCurrency(prices.weekdayPrice)}`}
                 </span>
               </button>
             );
           })}
         </div>
 
-        {/* Alternador de modo de seleção */}
-        <div className="inline-flex items-center rounded-xl border border-stone-200 bg-white p-1 dark:border-stone-800 dark:bg-stone-900">
-          <button
+        {/* Ações Rápidas: Alterar Preço Base + Alternador de modo de seleção */}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
             type="button"
-            onClick={() => {
-              setSelectionMode("single");
-              if (selectedDates.length > 1) {
-                setSelectedDates([selectedDates[0]]);
-              }
-            }}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              selectionMode === "single"
-                ? "bg-amber-500 text-stone-950 shadow-2xs"
-                : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200"
-            }`}
+            variant="primary"
+            leftIcon={<PencilIcon className="size-3.5" />}
+            onClick={() => setIsBasePriceModalOpen(true)}
+            className="text-xs font-semibold"
           >
-            Clicar em 1 Data
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectionMode("multiple")}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              selectionMode === "multiple"
-                ? "bg-amber-500 text-stone-950 shadow-2xs"
-                : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200"
-            }`}
-          >
-            Selecionar Várias Datas
-          </button>
+            Alterar Preço Base
+          </Button>
+
+          <div className="inline-flex items-center rounded-xl border border-stone-200 bg-white p-1 dark:border-stone-800 dark:bg-stone-900">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectionMode("single");
+                if (selectedDates.length > 1) {
+                  setSelectedDates([selectedDates[0]]);
+                }
+              }}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                selectionMode === "single"
+                  ? "bg-amber-500 text-stone-950 shadow-2xs"
+                  : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200"
+              }`}
+            >
+              Clicar em 1 Data
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectionMode("multiple")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                selectionMode === "multiple"
+                  ? "bg-amber-500 text-stone-950 shadow-2xs"
+                  : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200"
+              }`}
+            >
+              Selecionar Várias Datas
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Resumo do Preço Base Individual do Flat Selecionado (Dias Úteis vs Final de Semana) */}
+      {activeFlat && (
+        <div className="flex flex-col justify-between gap-4 rounded-3xl border border-stone-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center dark:border-stone-800 dark:bg-stone-900">
+          <div className="flex flex-wrap items-center gap-6">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
+                Flat Selecionado
+              </span>
+              <p className="text-base font-bold text-stone-900 dark:text-stone-50">
+                {activeFlat.titulo}
+              </p>
+            </div>
+
+            <div className="border-l border-stone-200 pl-5 dark:border-stone-800">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                Dias Úteis (Segunda à Sexta)
+              </span>
+              <p className="text-lg font-extrabold text-stone-900 dark:text-stone-50">
+                {formatCurrency(baseWeekdayPrice)}
+              </p>
+            </div>
+
+            <div className="border-l border-stone-200 pl-5 dark:border-stone-800">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                Dias Não Úteis (Final de Semana)
+              </span>
+              <p className="text-lg font-extrabold text-amber-700 dark:text-amber-400">
+                {formatCurrency(baseWeekendPrice)}
+              </p>
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            leftIcon={<PencilIcon className="size-3.5" />}
+            onClick={() => setIsBasePriceModalOpen(true)}
+            className="shrink-0 text-xs"
+          >
+            Alterar Preço Base deste Flat
+          </Button>
+        </div>
+      )}
 
       {error && <Alert variant="error">{error}</Alert>}
       {successMsg && <Alert variant="success">{successMsg}</Alert>}
@@ -546,9 +645,15 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
               const dateIso = format(day, "yyyy-MM-dd");
               const inCurrentMonth = isSameMonth(day, currentMonth);
               const isSelected = selectedDates.includes(dateIso);
-              const customPrice = datePricesMap[dateIso];
-              const isCustom = typeof customPrice === "number" && Number.isFinite(customPrice);
-              const effectivePrice = isCustom ? customPrice : basePrice;
+              const resolved = resolveNightPrice(
+                dateIso,
+                baseWeekdayPrice,
+                baseWeekendPrice,
+                datePricesMap,
+              );
+              const isCustom = resolved.isCustom;
+              const isWeekend = resolved.isWeekend;
+              const effectivePrice = resolved.price;
               const occupied = isDateOccupied(dateIso);
               const todayHighlight = isToday(day);
 
@@ -602,16 +707,22 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
                       className={`truncate text-[11px] leading-tight sm:text-xs ${
                         isCustom
                           ? "font-extrabold text-amber-700 dark:text-amber-400"
-                          : "font-medium text-stone-500 dark:text-stone-400"
+                          : isWeekend && hasDifferentWeekendPrice
+                            ? "font-semibold text-stone-800 dark:text-stone-200"
+                            : "font-medium text-stone-500 dark:text-stone-400"
                       }`}
                     >
                       {formatCurrency(effectivePrice)}
                     </p>
-                    {isCustom && (
+                    {isCustom ? (
                       <p className="hidden truncate text-[9px] font-semibold text-amber-600/90 sm:block dark:text-amber-300/80">
                         Personalizado
                       </p>
-                    )}
+                    ) : isWeekend && hasDifferentWeekendPrice ? (
+                      <p className="hidden truncate text-[9px] font-medium text-stone-400 sm:block dark:text-stone-500">
+                        Fim de semana
+                      </p>
+                    ) : null}
                   </div>
                 </button>
               );
@@ -627,7 +738,10 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="size-2.5 rounded-full border border-stone-300 bg-white dark:border-stone-700 dark:bg-stone-800" />
-                <span>Tarifa Base ({formatCurrency(basePrice)})</span>
+                <span>
+                  Base Úteis ({formatCurrency(baseWeekdayPrice)}) / Fim de Sem. (
+                  {formatCurrency(baseWeekendPrice)})
+                </span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="size-2.5 rounded-full bg-red-400" />
@@ -656,7 +770,8 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
                   Personalizar Diária
                 </h3>
                 <p className="text-xs text-stone-500 dark:text-stone-400">
-                  {activeFlat?.titulo} • Padrão: {formatCurrency(basePrice)}
+                  {activeFlat?.titulo} • Úteis: {formatCurrency(baseWeekdayPrice)} | Fim de sem.:{" "}
+                  {formatCurrency(baseWeekendPrice)}
                 </p>
               </div>
             </div>
@@ -753,7 +868,7 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
                       disabled={isSaving}
                       onClick={() => handleRestoreDefault(selectedDates)}
                     >
-                      Restaurar Preço Padrão ({formatCurrency(basePrice)})
+                      Restaurar Preço Base
                     </Button>
                   )}
                 </div>
@@ -813,16 +928,18 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
               Datas com Tarifas Personalizadas ({customPricesList.length})
             </h3>
             <p className="text-xs text-stone-500 dark:text-stone-400">
-              Todas as datas abaixo possuem um preço específico que substitui a diária padrão de{" "}
-              <strong>{formatCurrency(basePrice)}</strong> no {activeFlat?.titulo}.
+              Todas as datas abaixo possuem um preço específico que substitui o preço base (Úteis:{" "}
+              <strong>{formatCurrency(baseWeekdayPrice)}</strong> • Fim de semana:{" "}
+              <strong>{formatCurrency(baseWeekendPrice)}</strong>) no {activeFlat?.titulo}.
             </p>
           </div>
         </div>
 
         {customPricesList.length === 0 ? (
           <p className="py-8 text-center text-xs text-stone-500 dark:text-stone-400">
-            Nenhuma data com preço personalizado cadastrada para este flat ainda. Todas as datas estão usando o valor base de{" "}
-            <strong>{formatCurrency(basePrice)}</strong>.
+            Nenhuma data com preço personalizado cadastrada para este flat ainda. Todas as datas estão usando o preço base de dias úteis (
+            <strong>{formatCurrency(baseWeekdayPrice)}</strong>) e final de semana (
+            <strong>{formatCurrency(baseWeekendPrice)}</strong>).
           </p>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
@@ -865,6 +982,17 @@ export function AdminPricingManager({ flats }: AdminPricingManagerProps) {
           </div>
         )}
       </div>
+
+      {/* Modal de Alterar Preço Base Individual */}
+      <FlatBasePriceModal
+        flats={flats}
+        initialFlatId={activeFlat?.id}
+        isOpen={isBasePriceModalOpen}
+        onClose={() => setIsBasePriceModalOpen(false)}
+        onUpdated={(updated) => {
+          onFlatUpdated?.(updated);
+        }}
+      />
     </div>
   );
 }

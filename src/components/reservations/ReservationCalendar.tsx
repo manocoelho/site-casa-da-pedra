@@ -6,6 +6,7 @@ import { ptBR } from "date-fns/locale";
 import { format, startOfDay } from "date-fns";
 import { Spinner } from "@/components/ui/Spinner";
 import { formatCurrency } from "@/lib/format";
+import { resolveNightPrice } from "@/lib/pricing";
 import type { DatePriceMap } from "@/types/pricing";
 
 interface ReservationCalendarProps {
@@ -14,6 +15,7 @@ interface ReservationCalendarProps {
   occupiedIntervals: Array<{ start: Date; end: Date }>;
   datePricesMap?: DatePriceMap;
   basePrice?: number | string;
+  weekendBasePrice?: number | string | null;
   isLoading?: boolean;
   className?: string;
 }
@@ -29,11 +31,18 @@ export function ReservationCalendar({
   occupiedIntervals,
   datePricesMap = {},
   basePrice,
+  weekendBasePrice,
   isLoading = false,
   className = "",
 }: ReservationCalendarProps) {
   const today = startOfDay(new Date());
   const numericBasePrice = Number(basePrice) || 0;
+  const numericWeekendPrice =
+    weekendBasePrice !== null &&
+    weekendBasePrice !== undefined &&
+    weekendBasePrice !== ""
+      ? Number(weekendBasePrice)
+      : numericBasePrice;
   const hasAnyCustomPrices = Object.keys(datePricesMap).length > 0;
 
   // Constrói lista de matchers de desabilitação:
@@ -59,15 +68,25 @@ export function ReservationCalendar({
     }, [modifiers.focused]);
 
     const dateKey = format(day.date, "yyyy-MM-dd");
-    const customPrice = datePricesMap[dateKey];
-    const isCustom = typeof customPrice === "number" && Number.isFinite(customPrice);
-    const activePrice = isCustom ? customPrice : numericBasePrice;
+    const resolved = resolveNightPrice(
+      dateKey,
+      numericBasePrice,
+      numericWeekendPrice,
+      datePricesMap,
+    );
+    const isCustom = resolved.isCustom;
+    const isWeekend = resolved.isWeekend;
+    const activePrice = resolved.price;
     const showPrice = !modifiers.disabled && !modifiers.outside && activePrice > 0;
     const isRangeEdge = Boolean(modifiers.range_start || modifiers.range_end);
 
     const tooltip = showPrice
       ? `${format(day.date, "dd/MM/yyyy")}: ${formatCurrency(activePrice)}${
-          isCustom ? " (Tarifa personalizada)" : ""
+          isCustom
+            ? " (Tarifa personalizada)"
+            : isWeekend
+              ? " (Final de semana)"
+              : " (Dia útil)"
         }`
       : undefined;
 

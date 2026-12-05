@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ImageCarousel, type CarouselImage } from "@/components/ui/ImageCarousel";
 import { UsersIcon, WhatsAppIcon } from "@/components/ui/icons";
 import { formatCurrency, formatGuests } from "@/lib/format";
+import { getFlatBasePrices } from "@/lib/pricing";
 import type { FlatWithPhotos } from "@/types/entities";
 
 interface FlatCardProps {
@@ -15,6 +16,8 @@ export function FlatCard({ flat, availabilityHref }: FlatCardProps) {
     src: photo.url_imagem,
     alt: `${flat.titulo} — foto ${index + 1}`,
   }));
+  const { weekdayPrice, weekendPrice, hasDifferentWeekendPrice } =
+    getFlatBasePrices(flat);
 
   return (
     <article className="group/card flex flex-col overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm transition-shadow hover:shadow-xl dark:border-stone-800 dark:bg-stone-900">
@@ -34,12 +37,22 @@ export function FlatCard({ flat, availabilityHref }: FlatCardProps) {
         <p className="line-clamp-3 text-stone-600 dark:text-stone-400">{flat.descricao}</p>
 
         <div className="mt-auto flex flex-wrap items-end justify-between gap-4 border-t border-stone-100 pt-5 dark:border-stone-800">
-          <p className="text-stone-500 dark:text-stone-400">
-            <span className="text-3xl font-semibold text-stone-900 dark:text-stone-50">
-              {formatCurrency(flat.preco_diaria)}
-            </span>{" "}
-            <span className="text-sm">/ noite</span>
-          </p>
+          <div className="flex flex-col gap-0.5 text-stone-500 dark:text-stone-400">
+            <p>
+              <span className="text-3xl font-semibold text-stone-900 dark:text-stone-50">
+                {formatCurrency(weekdayPrice)}
+              </span>{" "}
+              <span className="text-sm">
+                / noite {hasDifferentWeekendPrice ? "(seg a sex)" : ""}
+              </span>
+            </p>
+            {hasDifferentWeekendPrice && (
+              <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                Fim de semana (sáb e dom):{" "}
+                <strong>{formatCurrency(weekendPrice)}</strong> / noite
+              </p>
+            )}
+          </div>
 
           <div className="flex items-center gap-2">
             <Link

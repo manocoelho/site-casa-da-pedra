@@ -5,6 +5,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { getBrowserFlatsService } from "@/services/flats";
+import { getFlatBasePrices } from "@/lib/pricing";
 import { revalidateFlatsCache } from "@/app/admin/actions";
 import type { Flat, FlatWithPhotos } from "@/types/entities";
 
@@ -21,9 +22,13 @@ export function FlatEditModal({
   onClose,
   onUpdated,
 }: FlatEditModalProps) {
+  const initialPrices = getFlatBasePrices(flat);
   const [titulo, setTitulo] = useState(flat.titulo);
   const [descricao, setDescricao] = useState(flat.descricao);
-  const [precoDiaria, setPrecoDiaria] = useState(String(flat.preco_diaria));
+  const [precoDiaria, setPrecoDiaria] = useState(String(initialPrices.weekdayPrice));
+  const [precoFimDeSemana, setPrecoFimDeSemana] = useState(
+    String(initialPrices.weekendPrice),
+  );
   const [maxHospedes, setMaxHospedes] = useState(String(flat.max_hospedes));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,14 +40,19 @@ export function FlatEditModal({
     setError(null);
 
     const preco = parseFloat(precoDiaria);
+    const precoFds = parseFloat(precoFimDeSemana);
     const hospedes = parseInt(maxHospedes, 10);
 
     if (!titulo.trim()) {
       setError("O título do flat é obrigatório.");
       return;
     }
-    if (isNaN(preco) || preco < 0) {
-      setError("Informe um preço por diária válido.");
+    if (isNaN(preco) || preco <= 0) {
+      setError("Informe um preço válido para dias úteis (segunda à sexta).");
+      return;
+    }
+    if (isNaN(precoFds) || precoFds <= 0) {
+      setError("Informe um preço válido para dias não úteis (final de semana).");
       return;
     }
     if (isNaN(hospedes) || hospedes <= 0) {
@@ -57,6 +67,7 @@ export function FlatEditModal({
         titulo: titulo.trim(),
         descricao: descricao.trim(),
         preco_diaria: preco,
+        preco_fim_de_semana: precoFds,
         max_hospedes: hospedes,
       });
 
@@ -111,15 +122,25 @@ export function FlatEditModal({
             required
           />
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <TextField
-              label="Preço da diária (R$)"
+              label="Dias úteis — Seg a Sex (R$)"
               name="preco_diaria"
               type="number"
               step="0.01"
               min="0"
               value={precoDiaria}
               onChange={(e) => setPrecoDiaria(e.target.value)}
+              required
+            />
+            <TextField
+              label="Fim de semana — Sáb/Dom (R$)"
+              name="preco_fim_de_semana"
+              type="number"
+              step="0.01"
+              min="0"
+              value={precoFimDeSemana}
+              onChange={(e) => setPrecoFimDeSemana(e.target.value)}
               required
             />
             <TextField

@@ -17,6 +17,8 @@ export interface NightPriceBreakdown {
   date: string;
   /** Preço cobrado nessa noite */
   price: number;
-  /** Indica se é um preço personalizado (true) ou o preço base do flat (false) */
+  /** Indica se é um preço personalizado de data unitária (true) ou preço base do flat (false) */
   isCustom: boolean;
+  /** Indica se a data cai em dia não útil / final de semana (sábado ou domingo) */
+  isWeekend: boolean;
 }

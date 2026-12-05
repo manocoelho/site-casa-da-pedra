@@ -57,6 +57,9 @@ export function ReservationCard({
     hasCustomPricesInSelection,
     isLoadingAvailability,
     nights,
+    weekdayPrice,
+    weekendPrice,
+    hasDifferentWeekendPrice,
     totalPrice,
     pixDiscountAmount,
     pixFinalPrice,
@@ -82,6 +85,7 @@ export function ReservationCard({
   } = useReservation({
     flatId: flat.id,
     precoDiaria: flat.preco_diaria,
+    precoFimDeSemana: flat.preco_fim_de_semana,
     pixDiscountPercent,
     maxInstallments,
   });
@@ -102,24 +106,37 @@ export function ReservationCard({
       className={`flex flex-col gap-5 rounded-3xl border border-stone-200 bg-white p-6 shadow-lg dark:border-stone-800 dark:bg-stone-900 ${className}`}
     >
       {/* Preço e diária */}
-      <div className="flex items-baseline justify-between border-b border-stone-100 pb-4 dark:border-stone-800">
-        <div>
-          <span className="text-3xl font-bold tracking-tight text-stone-900 dark:text-stone-50">
-            {formatCurrency(flat.preco_diaria)}
-          </span>
-          <span className="ml-1.5 text-sm text-stone-500 dark:text-stone-400">
-            / noite (base)
-          </span>
+      <div className="flex flex-col gap-2 border-b border-stone-100 pb-4 dark:border-stone-800">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <span className="text-3xl font-bold tracking-tight text-stone-900 dark:text-stone-50">
+              {formatCurrency(weekdayPrice)}
+            </span>
+            <span className="ml-1.5 text-sm text-stone-500 dark:text-stone-400">
+              / noite {hasDifferentWeekendPrice ? "(seg a sex)" : "(base)"}
+            </span>
+          </div>
+          {pixDiscountPercent > 0 ? (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+              {pixDiscountPercent}% OFF no Pix
+            </span>
+          ) : (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-300">
+              <ClockIcon className="size-3.5" />
+              Mínimo 1 noite
+            </span>
+          )}
         </div>
-        {pixDiscountPercent > 0 ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-            {pixDiscountPercent}% OFF no Pix
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-300">
-            <ClockIcon className="size-3.5" />
-            Mínimo 1 noite
-          </span>
+
+        {hasDifferentWeekendPrice && (
+          <div className="flex items-center justify-between rounded-xl bg-amber-50/70 px-3 py-1.5 text-xs dark:bg-amber-950/30">
+            <span className="font-medium text-stone-600 dark:text-stone-300">
+              Final de semana (sáb e dom):
+            </span>
+            <span className="font-bold text-amber-800 dark:text-amber-300">
+              {formatCurrency(weekendPrice)} / noite
+            </span>
+          </div>
         )}
       </div>
 
@@ -364,7 +381,8 @@ export function ReservationCard({
               onSelectRange={setDateRange}
               occupiedIntervals={occupiedIntervals}
               datePricesMap={datePricesMap}
-              basePrice={flat.preco_diaria}
+              basePrice={weekdayPrice}
+              weekendBasePrice={weekendPrice}
               isLoading={isLoadingAvailability}
             />
           </div>
@@ -411,9 +429,17 @@ export function ReservationCard({
                             >
                               <span className="flex items-center gap-1.5">
                                 <span>{formattedDay}</span>
-                                {item.isCustom && (
+                                {item.isCustom ? (
                                   <span className="rounded-sm bg-amber-100 px-1.5 py-0.2 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
                                     Tarifa especial
+                                  </span>
+                                ) : item.isWeekend ? (
+                                  <span className="rounded-sm bg-stone-200/80 px-1.5 py-0.2 text-[10px] font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                                    Fim de semana
+                                  </span>
+                                ) : (
+                                  <span className="rounded-sm bg-stone-100 px-1.5 py-0.2 text-[10px] font-medium text-stone-500 dark:bg-stone-800/60 dark:text-stone-400">
+                                    Dia útil
                                   </span>
                                 )}
                               </span>
@@ -429,8 +455,8 @@ export function ReservationCard({
                   ) : (
                     <div className="flex justify-between text-stone-700 dark:text-stone-300">
                       <span>
-                        {formatCurrency(flat.preco_diaria)} × {nights}{" "}
-                        {nights === 1 ? "noite" : "noites"}
+                        {formatCurrency(nightlyBreakdown[0]?.price ?? weekdayPrice)} ×{" "}
+                        {nights} {nights === 1 ? "noite" : "noites"}
                       </span>
                       <span className="font-semibold text-stone-900 dark:text-stone-100">
                         {formatCurrency(totalPrice)}

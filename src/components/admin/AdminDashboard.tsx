@@ -4,7 +4,9 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { FlatPhotoManager } from "@/components/admin/FlatPhotoManager";
 import { FlatEditModal } from "@/components/admin/FlatEditModal";
+import { FlatBasePriceModal } from "@/components/admin/FlatBasePriceModal";
 import { FlatCreateModal } from "@/components/admin/FlatCreateModal";
+import { getFlatBasePrices } from "@/lib/pricing";
 import { AdminReservationsManager } from "@/components/admin/AdminReservationsManager";
 import { AdminSiteContentManager } from "@/components/admin/AdminSiteContentManager";
 import { AdminIcalManager } from "@/components/admin/AdminIcalManager";
@@ -46,6 +48,7 @@ export function AdminDashboard({
     initialFlats[0]?.id || "",
   );
   const [isEditingFlat, setIsEditingFlat] = useState(false);
+  const [isEditingBasePrice, setIsEditingBasePrice] = useState(false);
   const [isCreatingFlat, setIsCreatingFlat] = useState(false);
 
   const activeFlat = useMemo(
@@ -277,7 +280,7 @@ export function AdminDashboard({
       {activeTab === "reservas" ? (
         <AdminReservationsManager reservationsHook={reservationsHook} />
       ) : activeTab === "precos" ? (
-        <AdminPricingManager flats={flats} />
+        <AdminPricingManager flats={flats} onFlatUpdated={handleFlatUpdated} />
       ) : activeTab === "ical" ? (
         <AdminIcalManager flats={flats} />
       ) : activeTab === "conteudo" ? (
@@ -398,14 +401,39 @@ export function AdminDashboard({
                 </div>
 
                 <div className="flex shrink-0 flex-col items-start gap-3 border-t border-stone-100 pt-4 sm:items-end sm:border-t-0 sm:pt-0 dark:border-stone-800">
-                  <div className="text-left sm:text-right">
-                    <span className="text-xs text-stone-500 uppercase tracking-wider">Diária</span>
-                    <p className="text-2xl font-bold text-stone-900 dark:text-stone-50">
-                      {formatCurrency(activeFlat.preco_diaria)}
-                    </p>
-                  </div>
+                  {(() => {
+                    const { weekdayPrice, weekendPrice } =
+                      getFlatBasePrices(activeFlat);
+                    return (
+                      <div className="flex flex-wrap items-center gap-4 text-left sm:text-right">
+                        <div>
+                          <span className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider">
+                            Dias Úteis (Seg–Sex)
+                          </span>
+                          <p className="text-xl font-bold text-stone-900 dark:text-stone-50">
+                            {formatCurrency(weekdayPrice)}
+                          </p>
+                        </div>
+                        <div className="border-l border-stone-200 pl-4 dark:border-stone-800">
+                          <span className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider dark:text-amber-400">
+                            Fim de Semana (Sáb–Dom)
+                          </span>
+                          <p className="text-xl font-bold text-amber-700 dark:text-amber-400">
+                            {formatCurrency(weekendPrice)}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="primary"
+                      leftIcon={<SparklesIcon className="size-4" />}
+                      onClick={() => setIsEditingBasePrice(true)}
+                    >
+                      Alterar preço base
+                    </Button>
                     <Button
                       variant="outline"
                       leftIcon={<PencilIcon className="size-4" />}
@@ -438,6 +466,15 @@ export function AdminDashboard({
                 flat={activeFlat}
                 isOpen={isEditingFlat}
                 onClose={() => setIsEditingFlat(false)}
+                onUpdated={handleFlatUpdated}
+              />
+
+              {/* Modal de Alterar Preço Base (Dias Úteis vs Final de Semana) */}
+              <FlatBasePriceModal
+                flats={flats}
+                initialFlatId={activeFlat.id}
+                isOpen={isEditingBasePrice}
+                onClose={() => setIsEditingBasePrice(false)}
                 onUpdated={handleFlatUpdated}
               />
             </div>

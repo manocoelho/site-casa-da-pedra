@@ -22,6 +22,7 @@ export function FlatCreateModal({
   const [titulo, setTitulo] = useState("");
   const [descricao, setDescricao] = useState("");
   const [precoDiaria, setPrecoDiaria] = useState("450");
+  const [precoFimDeSemana, setPrecoFimDeSemana] = useState("550");
   const [maxHospedes, setMaxHospedes] = useState("4");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,14 +34,19 @@ export function FlatCreateModal({
     setError(null);
 
     const preco = parseFloat(precoDiaria);
+    const precoFds = parseFloat(precoFimDeSemana);
     const hospedes = parseInt(maxHospedes, 10);
 
     if (!titulo.trim()) {
       setError("O título do flat é obrigatório.");
       return;
     }
-    if (isNaN(preco) || preco < 0) {
-      setError("Informe um preço por diária válido.");
+    if (isNaN(preco) || preco <= 0) {
+      setError("Informe um preço válido para dias úteis (segunda à sexta).");
+      return;
+    }
+    if (isNaN(precoFds) || precoFds <= 0) {
+      setError("Informe um preço válido para dias não úteis (final de semana).");
       return;
     }
     if (isNaN(hospedes) || hospedes <= 0) {
@@ -55,6 +61,7 @@ export function FlatCreateModal({
         titulo: titulo.trim(),
         descricao: descricao.trim(),
         preco_diaria: preco,
+        preco_fim_de_semana: precoFds,
         max_hospedes: hospedes,
       });
 
@@ -75,6 +82,7 @@ export function FlatCreateModal({
       setTitulo("");
       setDescricao("");
       setPrecoDiaria("450");
+      setPrecoFimDeSemana("550");
       setMaxHospedes("4");
       onClose();
     } catch (err) {
@@ -122,15 +130,25 @@ export function FlatCreateModal({
             required
           />
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <TextField
-              label="Preço da diária (R$)"
+              label="Dias úteis — Seg a Sex (R$)"
               name="preco_diaria"
               type="number"
               step="0.01"
               min="0"
               value={precoDiaria}
               onChange={(e) => setPrecoDiaria(e.target.value)}
+              required
+            />
+            <TextField
+              label="Fim de semana — Sáb/Dom (R$)"
+              name="preco_fim_de_semana"
+              type="number"
+              step="0.01"
+              min="0"
+              value={precoFimDeSemana}
+              onChange={(e) => setPrecoFimDeSemana(e.target.value)}
               required
             />
             <TextField
