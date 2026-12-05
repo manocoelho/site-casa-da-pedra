@@ -31,7 +31,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Apenas administradores podem alterar o preço base dos flats.",
+          error: "Apenas administradores podem editar informações dos flats.",
         },
         { status: 403 },
       );
@@ -39,17 +39,31 @@ export async function POST(request: Request) {
 
     const body = (await request.json()) as {
       flatId?: string;
+      titulo?: string;
+      descricao?: string;
+      maxHospedes?: number;
       weekdayPrice?: number;
       weekendPrice?: number;
+      amenities?: unknown;
     };
 
     const flatId = body.flatId?.trim();
+    const titulo = body.titulo?.trim();
+    const descricao = (body.descricao ?? "").trim();
+    const maxHospedes = Number(body.maxHospedes);
     const weekdayPrice = Number(body.weekdayPrice);
     const weekendPrice = Number(body.weekendPrice);
 
-    if (!flatId) {
+    if (!flatId || !titulo) {
       return NextResponse.json(
-        { ok: false, error: "Selecione um flat válido." },
+        { ok: false, error: "O título do flat é obrigatório." },
+        { status: 400 },
+      );
+    }
+
+    if (!Number.isInteger(maxHospedes) || maxHospedes < 1) {
+      return NextResponse.json(
+        { ok: false, error: "Informe a capacidade máxima de hóspedes (mínimo 1)." },
         { status: 400 },
       );
     }
@@ -76,31 +90,53 @@ export async function POST(request: Request) {
 
     const normalizedWeekday = Math.round(weekdayPrice * 100) / 100;
     const normalizedWeekend = Math.round(weekendPrice * 100) / 100;
+    const normalizedAmenities = Array.isArray(body.amenities)
+      ? Array.from(
+          new Set(
+            body.amenities
+              .filter((item): item is string => typeof item === "string")
+              .map((item) => item.trim())
+              .filter((item) => item.length > 0 && item.length <= 120),
+          ),
+        )
+      : undefined;
+
+    const fullPayload = {
+      titulo,
+      descricao,
+      max_hospedes: maxHospedes,
+      preco_diaria: normalizedWeekday,
+      preco_fim_de_semana: normalizedWeekend,
+      ...(normalizedAmenities !== undefined
+        ? { comodidades: normalizedAmenities }
+        : {}),
+    };
 
     const { data: updated, error: updateError } = await adminSupabase
       .from("flats")
-      .update({
-        preco_diaria: normalizedWeekday,
-        preco_fim_de_semana: normalizedWeekend,
-      })
+      .update(fullPayload)
       .eq("id", flatId)
       .select("*")
       .single();
 
     if (updateError) {
-      const isMissingColumn =
+      const isMissingNewColumns =
         updateError.code === "PGRST204" ||
         updateError.code === "42703" ||
-        updateError.message?.includes("preco_fim_de_semana");
+        updateError.message?.includes("preco_fim_de_semana") ||
+        updateError.message?.includes("comodidades");
 
-      if (isMissingColumn) {
-        // Salva ao menos o preco_diaria e avisa caso os valores sejam diferentes
-        const fallbackRes = await adminSupabase
+      if (isMissingNewColumns) {
+        // Salva os campos básicos que já existem e avisa sobre a migração das novas colunas
+        await adminSupabase
           .from("flats")
-          .update({ preco_diaria: normalizedWeekday })
-          .eq("id", flatId)
-          .select("*")
-          .single();
+          .update({
+            titulo,
+            descricao,
+            max_hospedes: maxHospedes,
+            preco_diaria: normalizedWeekday,
+          })
+          .eq("id", flatId);
 
         try {
           updateTag(FLATS_CACHE_TAG);
@@ -108,17 +144,7 @@ export async function POST(request: Request) {
           revalidatePath("/admin");
           revalidatePath(`/flats/${flatId}`);
         } catch {
-          // Ignora falha de revalidação em dev
-        }
-
-        if (Math.abs(normalizedWeekday - normalizedWeekend) < 0.01 && fallbackRes.data) {
-          return NextResponse.json({
-            ok: true,
-            flat: {
-              ...fallbackRes.data,
-              preco_fim_de_semana: normalizedWeekend,
-            },
-          });
+          // Ignora falha de revalidação
         }
 
         return NextResponse.json(
@@ -126,7 +152,7 @@ export async function POST(request: Request) {
             ok: false,
             schemaMissing: true,
             error:
-              "Para salvar tarifas diferentes entre dias úteis e final de semana, execute o comando SQL abaixo uma única vez no SQL Editor do Supabase.",
+              "Título, descrição e diária de dias úteis foram salvos! Para ativar o preço de final de semana e as comodidades personalizadas no banco, execute o comando SQL abaixo uma única vez no SQL Editor do Supabase.",
           },
           { status: 400 },
         );
@@ -135,7 +161,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           ok: false,
-          error: `Falha ao atualizar preço base: ${updateError.message}`,
+          error: `Falha ao atualizar flat: ${updateError.message}`,
         },
         { status: 500 },
       );
@@ -161,7 +187,7 @@ export async function POST(request: Request) {
         error:
           err instanceof Error
             ? err.message
-            : "Erro interno ao salvar preço base do flat.",
+            : "Erro interno ao salvar informações do flat.",
       },
       { status: 500 },
     );

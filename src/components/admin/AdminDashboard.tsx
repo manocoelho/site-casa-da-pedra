@@ -4,8 +4,6 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { FlatPhotoManager } from "@/components/admin/FlatPhotoManager";
 import { FlatEditModal } from "@/components/admin/FlatEditModal";
-import { FlatBasePriceModal } from "@/components/admin/FlatBasePriceModal";
-import { FlatAmenitiesModal } from "@/components/admin/FlatAmenitiesModal";
 import { FlatCreateModal } from "@/components/admin/FlatCreateModal";
 import { getFlatBasePrices } from "@/lib/pricing";
 import { getFlatAmenities } from "@/lib/amenities";
@@ -50,8 +48,6 @@ export function AdminDashboard({
     initialFlats[0]?.id || "",
   );
   const [isEditingFlat, setIsEditingFlat] = useState(false);
-  const [isEditingBasePrice, setIsEditingBasePrice] = useState(false);
-  const [isEditingAmenities, setIsEditingAmenities] = useState(false);
   const [isCreatingFlat, setIsCreatingFlat] = useState(false);
 
   const activeFlat = useMemo(
@@ -283,7 +279,7 @@ export function AdminDashboard({
       {activeTab === "reservas" ? (
         <AdminReservationsManager reservationsHook={reservationsHook} />
       ) : activeTab === "precos" ? (
-        <AdminPricingManager flats={flats} onFlatUpdated={handleFlatUpdated} />
+        <AdminPricingManager flats={flats} />
       ) : activeTab === "ical" ? (
         <AdminIcalManager flats={flats} />
       ) : activeTab === "conteudo" ? (
@@ -444,20 +440,6 @@ export function AdminDashboard({
 
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
-                      variant="primary"
-                      leftIcon={<SparklesIcon className="size-4" />}
-                      onClick={() => setIsEditingBasePrice(true)}
-                    >
-                      Alterar preço base
-                    </Button>
-                    <Button
-                      variant="outline"
-                      leftIcon={<PencilIcon className="size-4" />}
-                      onClick={() => setIsEditingAmenities(true)}
-                    >
-                      Comodidades inclusas
-                    </Button>
-                    <Button
                       variant="outline"
                       leftIcon={<PencilIcon className="size-4" />}
                       onClick={() => setIsEditingFlat(true)}
@@ -484,29 +466,11 @@ export function AdminDashboard({
                 onCoverPhotoChanged={handleCoverPhotoChanged}
               />
 
-              {/* Modal de Edição de Dados do Flat */}
+              {/* Modal de Edição de Dados do Flat (inclui preço base e comodidades) */}
               <FlatEditModal
                 flat={activeFlat}
                 isOpen={isEditingFlat}
                 onClose={() => setIsEditingFlat(false)}
-                onUpdated={handleFlatUpdated}
-              />
-
-              {/* Modal de Alterar Preço Base (Dias Úteis vs Final de Semana) */}
-              <FlatBasePriceModal
-                flats={flats}
-                initialFlatId={activeFlat.id}
-                isOpen={isEditingBasePrice}
-                onClose={() => setIsEditingBasePrice(false)}
-                onUpdated={handleFlatUpdated}
-              />
-
-              {/* Modal de Alterar Comodidades Inclusas */}
-              <FlatAmenitiesModal
-                flats={flats}
-                initialFlatId={activeFlat.id}
-                isOpen={isEditingAmenities}
-                onClose={() => setIsEditingAmenities(false)}
                 onUpdated={handleFlatUpdated}
               />
             </div>

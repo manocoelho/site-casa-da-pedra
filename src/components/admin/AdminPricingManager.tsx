@@ -26,11 +26,9 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CopyIcon,
-  PencilIcon,
   SparklesIcon,
   TrashIcon,
 } from "@/components/ui/icons";
-import { FlatBasePriceModal } from "@/components/admin/FlatBasePriceModal";
 import { formatCurrency } from "@/lib/format";
 import {
   getBasePriceForDate,
@@ -40,13 +38,12 @@ import {
 import { getBrowserPricingService } from "@/services/pricing";
 import { getBrowserReservationsService } from "@/services/reservations";
 import { revalidateFlatsCache } from "@/app/admin/actions";
-import type { Flat, FlatWithPhotos } from "@/types/entities";
+import type { FlatWithPhotos } from "@/types/entities";
 import type { DatePriceMap, FlatDatePrice } from "@/types/pricing";
 import type { OccupiedDateRange } from "@/types/reservations";
 
 interface AdminPricingManagerProps {
   flats: FlatWithPhotos[];
-  onFlatUpdated?: (updatedFlat: Flat) => void;
 }
 
 const PRICING_MIGRATION_SQL = `-- Execute no SQL Editor do Supabase:
@@ -98,10 +95,8 @@ function formatBrDate(isoDate: string): string {
 
 export function AdminPricingManager({
   flats,
-  onFlatUpdated,
 }: AdminPricingManagerProps) {
   const [selectedFlatId, setSelectedFlatId] = useState<string>(flats[0]?.id || "");
-  const [isBasePriceModalOpen, setIsBasePriceModalOpen] = useState<boolean>(false);
   const [currentMonth, setCurrentMonth] = useState<Date>(() => startOfMonth(new Date()));
   const [selectionMode, setSelectionMode] = useState<"single" | "multiple">("single");
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
@@ -452,93 +447,37 @@ export function AdminPricingManager({
           })}
         </div>
 
-        {/* Ações Rápidas: Alterar Preço Base + Alternador de modo de seleção */}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
+        {/* Alternador de modo de seleção */}
+        <div className="inline-flex items-center rounded-xl border border-stone-200 bg-white p-1 dark:border-stone-800 dark:bg-stone-900">
+          <button
             type="button"
-            variant="primary"
-            leftIcon={<PencilIcon className="size-3.5" />}
-            onClick={() => setIsBasePriceModalOpen(true)}
-            className="text-xs font-semibold"
+            onClick={() => {
+              setSelectionMode("single");
+              if (selectedDates.length > 1) {
+                setSelectedDates([selectedDates[0]]);
+              }
+            }}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              selectionMode === "single"
+                ? "bg-amber-500 text-stone-950 shadow-2xs"
+                : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200"
+            }`}
           >
-            Alterar Preço Base
-          </Button>
-
-          <div className="inline-flex items-center rounded-xl border border-stone-200 bg-white p-1 dark:border-stone-800 dark:bg-stone-900">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectionMode("single");
-                if (selectedDates.length > 1) {
-                  setSelectedDates([selectedDates[0]]);
-                }
-              }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                selectionMode === "single"
-                  ? "bg-amber-500 text-stone-950 shadow-2xs"
-                  : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200"
-              }`}
-            >
-              Clicar em 1 Data
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectionMode("multiple")}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                selectionMode === "multiple"
-                  ? "bg-amber-500 text-stone-950 shadow-2xs"
-                  : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200"
-              }`}
-            >
-              Selecionar Várias Datas
-            </button>
-          </div>
+            Clicar em 1 Data
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectionMode("multiple")}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              selectionMode === "multiple"
+                ? "bg-amber-500 text-stone-950 shadow-2xs"
+                : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200"
+            }`}
+          >
+            Selecionar Várias Datas
+          </button>
         </div>
       </div>
-
-      {/* Resumo do Preço Base Individual do Flat Selecionado (Dias Úteis vs Final de Semana) */}
-      {activeFlat && (
-        <div className="flex flex-col justify-between gap-4 rounded-3xl border border-stone-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center dark:border-stone-800 dark:bg-stone-900">
-          <div className="flex flex-wrap items-center gap-6">
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
-                Flat Selecionado
-              </span>
-              <p className="text-base font-bold text-stone-900 dark:text-stone-50">
-                {activeFlat.titulo}
-              </p>
-            </div>
-
-            <div className="border-l border-stone-200 pl-5 dark:border-stone-800">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                Dias Úteis (Segunda à Sexta)
-              </span>
-              <p className="text-lg font-extrabold text-stone-900 dark:text-stone-50">
-                {formatCurrency(baseWeekdayPrice)}
-              </p>
-            </div>
-
-            <div className="border-l border-stone-200 pl-5 dark:border-stone-800">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                Dias Não Úteis (Final de Semana)
-              </span>
-              <p className="text-lg font-extrabold text-amber-700 dark:text-amber-400">
-                {formatCurrency(baseWeekendPrice)}
-              </p>
-            </div>
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            leftIcon={<PencilIcon className="size-3.5" />}
-            onClick={() => setIsBasePriceModalOpen(true)}
-            className="shrink-0 text-xs"
-          >
-            Alterar Preço Base deste Flat
-          </Button>
-        </div>
-      )}
 
       {error && <Alert variant="error">{error}</Alert>}
       {successMsg && <Alert variant="success">{successMsg}</Alert>}
@@ -982,17 +921,6 @@ export function AdminPricingManager({
           </div>
         )}
       </div>
-
-      {/* Modal de Alterar Preço Base Individual */}
-      <FlatBasePriceModal
-        flats={flats}
-        initialFlatId={activeFlat?.id}
-        isOpen={isBasePriceModalOpen}
-        onClose={() => setIsBasePriceModalOpen(false)}
-        onUpdated={(updated) => {
-          onFlatUpdated?.(updated);
-        }}
-      />
     </div>
   );
 }
