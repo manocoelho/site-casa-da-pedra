@@ -39,6 +39,7 @@ export async function POST(request: Request) {
 
     const body = (await request.json()) as {
       flatId?: string;
+      onlyBasePrices?: boolean;
       titulo?: string;
       descricao?: string;
       maxHospedes?: number;
@@ -48,20 +49,28 @@ export async function POST(request: Request) {
     };
 
     const flatId = body.flatId?.trim();
+    const onlyBasePrices = Boolean(body.onlyBasePrices);
     const titulo = body.titulo?.trim();
     const descricao = (body.descricao ?? "").trim();
     const maxHospedes = Number(body.maxHospedes);
     const weekdayPrice = Number(body.weekdayPrice);
     const weekendPrice = Number(body.weekendPrice);
 
-    if (!flatId || !titulo) {
+    if (!flatId) {
+      return NextResponse.json(
+        { ok: false, error: "Selecione um flat válido." },
+        { status: 400 },
+      );
+    }
+
+    if (!onlyBasePrices && !titulo) {
       return NextResponse.json(
         { ok: false, error: "O título do flat é obrigatório." },
         { status: 400 },
       );
     }
 
-    if (!Number.isInteger(maxHospedes) || maxHospedes < 1) {
+    if (!onlyBasePrices && (!Number.isInteger(maxHospedes) || maxHospedes < 1)) {
       return NextResponse.json(
         { ok: false, error: "Informe a capacidade máxima de hóspedes (mínimo 1)." },
         { status: 400 },
@@ -101,16 +110,21 @@ export async function POST(request: Request) {
         )
       : undefined;
 
-    const fullPayload = {
-      titulo,
-      descricao,
-      max_hospedes: maxHospedes,
-      preco_diaria: normalizedWeekday,
-      preco_fim_de_semana: normalizedWeekend,
-      ...(normalizedAmenities !== undefined
-        ? { comodidades: normalizedAmenities }
-        : {}),
-    };
+    const fullPayload = onlyBasePrices
+      ? {
+          preco_diaria: normalizedWeekday,
+          preco_fim_de_semana: normalizedWeekend,
+        }
+      : {
+          titulo: titulo!,
+          descricao,
+          max_hospedes: maxHospedes,
+          preco_diaria: normalizedWeekday,
+          preco_fim_de_semana: normalizedWeekend,
+          ...(normalizedAmenities !== undefined
+            ? { comodidades: normalizedAmenities }
+            : {}),
+        };
 
     const { data: updated, error: updateError } = await adminSupabase
       .from("flats")
@@ -130,12 +144,16 @@ export async function POST(request: Request) {
         // Salva os campos básicos que já existem e avisa sobre a migração das novas colunas
         await adminSupabase
           .from("flats")
-          .update({
-            titulo,
-            descricao,
-            max_hospedes: maxHospedes,
-            preco_diaria: normalizedWeekday,
-          })
+          .update(
+            onlyBasePrices
+              ? { preco_diaria: normalizedWeekday }
+              : {
+                  titulo: titulo!,
+                  descricao,
+                  max_hospedes: maxHospedes,
+                  preco_diaria: normalizedWeekday,
+                },
+          )
           .eq("id", flatId);
 
         try {

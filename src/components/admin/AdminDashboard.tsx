@@ -279,7 +279,7 @@ export function AdminDashboard({
       {activeTab === "reservas" ? (
         <AdminReservationsManager reservationsHook={reservationsHook} />
       ) : activeTab === "precos" ? (
-        <AdminPricingManager flats={flats} />
+        <AdminPricingManager flats={flats} onFlatUpdated={handleFlatUpdated} />
       ) : activeTab === "ical" ? (
         <AdminIcalManager flats={flats} />
       ) : activeTab === "conteudo" ? (

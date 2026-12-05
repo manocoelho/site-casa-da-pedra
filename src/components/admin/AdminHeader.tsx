@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ChatIcon, ExternalLinkIcon, ShieldIcon } from "@/components/ui/icons";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { useChatNotifications } from "@/context/ChatNotificationContext";
 import { ROUTES } from "@/lib/routes";
 
@@ -52,6 +53,8 @@ export function AdminHeader({ userEmail, userName }: AdminHeaderProps) {
           <span className="hidden text-xs text-stone-500 sm:inline dark:text-stone-400">
             Logado como <strong className="text-stone-700 dark:text-stone-200">{displayName}</strong>
           </span>
+
+          <ThemeToggle />
 
           <Link
             href={ROUTES.chat}
