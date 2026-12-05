@@ -5,6 +5,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { getBrowserFlatsService } from "@/services/flats";
+import { DEFAULT_FLAT_AMENITIES } from "@/lib/amenities";
 import { revalidateFlatsCache } from "@/app/admin/actions";
 import type { FlatWithPhotos } from "@/types/entities";
 
@@ -62,6 +63,7 @@ export function FlatCreateModal({
         descricao: descricao.trim(),
         preco_diaria: preco,
         preco_fim_de_semana: precoFds,
+        comodidades: DEFAULT_FLAT_AMENITIES,
         max_hospedes: hospedes,
       });
 

@@ -5,6 +5,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { CalendarIcon } from "@/components/ui/icons";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { useAuthUser } from "@/hooks/useAuthUser";
 import { useChatNotifications } from "@/context/ChatNotificationContext";
 import { ROUTES } from "@/lib/routes";
@@ -44,6 +45,7 @@ export function SiteHeader() {
         </Link>
 
         <nav className="flex items-center gap-2" aria-label="Conta">
+          <ThemeToggle />
           {isLoading ? (
             <span className="h-9 w-32 animate-pulse rounded-lg bg-stone-100 dark:bg-stone-800" />
           ) : isAuthenticated ? (

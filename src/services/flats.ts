@@ -60,15 +60,20 @@ export function createFlatsService(supabase: TypedSupabaseClient) {
         .select("*")
         .single();
 
-      // Fallback caso a coluna preco_fim_de_semana ainda não tenha sido criada no banco
+      // Fallback caso colunas opcionais (preco_fim_de_semana / comodidades) ainda não existam no banco
       if (
         error &&
-        "preco_fim_de_semana" in values &&
+        ("preco_fim_de_semana" in values || "comodidades" in values) &&
         (error.code === "PGRST204" ||
           error.code === "42703" ||
-          error.message?.includes("preco_fim_de_semana"))
+          error.message?.includes("preco_fim_de_semana") ||
+          error.message?.includes("comodidades"))
       ) {
-        const { preco_fim_de_semana: _omit, ...restValues } = values;
+        const {
+          preco_fim_de_semana: _omitWeekend,
+          comodidades: _omitAmenities,
+          ...restValues
+        } = values;
         const retry = await supabase
           .from("flats")
           .update(restValues)
@@ -143,6 +148,54 @@ export function createFlatsService(supabase: TypedSupabaseClient) {
     },
 
     /**
+     * Atualiza a lista de comodidades inclusas de um flat específico.
+     */
+    async updateAmenities(
+      flatId: string,
+      amenities: string[],
+    ): Promise<{
+      ok: boolean;
+      flat?: Flat;
+      schemaMissing?: boolean;
+      error?: string;
+    }> {
+      if (typeof window !== "undefined") {
+        try {
+          const response = await fetch("/api/admin/flats/amenities", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ flatId, amenities }),
+          });
+          const result = (await response.json()) as {
+            ok?: boolean;
+            flat?: Flat;
+            schemaMissing?: boolean;
+            error?: string;
+          };
+          return {
+            ok: Boolean(response.ok && result.ok),
+            flat: result.flat,
+            schemaMissing: result.schemaMissing,
+            error: result.error,
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            error:
+              err instanceof Error
+                ? err.message
+                : "Erro de conexão ao salvar comodidades.",
+          };
+        }
+      }
+
+      const updated = await this.update(flatId, { comodidades: amenities });
+      return updated
+        ? { ok: true, flat: updated }
+        : { ok: false, error: "Não foi possível atualizar as comodidades." };
+    },
+
+    /**
      * Cadastra um novo flat no banco de dados.
      */
     async create(values: FlatInsert): Promise<Flat> {
@@ -152,15 +205,20 @@ export function createFlatsService(supabase: TypedSupabaseClient) {
         .select("*")
         .single();
 
-      // Fallback caso a coluna preco_fim_de_semana ainda não exista no banco
+      // Fallback caso colunas opcionais (preco_fim_de_semana / comodidades) ainda não existam no banco
       if (
         error &&
-        "preco_fim_de_semana" in values &&
+        ("preco_fim_de_semana" in values || "comodidades" in values) &&
         (error.code === "PGRST204" ||
           error.code === "42703" ||
-          error.message?.includes("preco_fim_de_semana"))
+          error.message?.includes("preco_fim_de_semana") ||
+          error.message?.includes("comodidades"))
       ) {
-        const { preco_fim_de_semana: _omit, ...restValues } = values;
+        const {
+          preco_fim_de_semana: _omitWeekend,
+          comodidades: _omitAmenities,
+          ...restValues
+        } = values;
         const retry = await supabase
           .from("flats")
           .insert(restValues)

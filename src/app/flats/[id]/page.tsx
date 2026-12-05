@@ -10,6 +10,7 @@ import { ImageCarousel, type CarouselImage } from "@/components/ui/ImageCarousel
 import { ReservationCard } from "@/components/reservations/ReservationCard";
 import { FeedbackSection } from "@/components/feedbacks/FeedbackSection";
 import { MapPinIcon, UsersIcon } from "@/components/ui/icons";
+import { getFlatAmenities } from "@/lib/amenities";
 import { ROUTES } from "@/lib/routes";
 
 export const instant = false;
@@ -114,37 +115,25 @@ export default async function FlatDetailsPage({ params }: FlatPageProps) {
           </div>
 
           {/* O que o flat oferece */}
-          <div className="flex flex-col gap-4 border-t border-stone-200 pt-8 dark:border-stone-800">
-            <h3 className="text-xl font-bold text-stone-900 dark:text-stone-50">
-              Comodidades inclusas
-            </h3>
-            <div className="grid grid-cols-2 gap-4 text-sm text-stone-700 sm:grid-cols-3 dark:text-stone-300">
-              <div className="flex items-center gap-2">
-                <span className="text-amber-600">✓</span>
-                <span>Wi-Fi de alta velocidade</span>
+          {(() => {
+            const amenities = getFlatAmenities(flat);
+            if (amenities.length === 0) return null;
+            return (
+              <div className="flex flex-col gap-4 border-t border-stone-200 pt-8 dark:border-stone-800">
+                <h3 className="text-xl font-bold text-stone-900 dark:text-stone-50">
+                  Comodidades inclusas
+                </h3>
+                <div className="grid grid-cols-2 gap-4 text-sm text-stone-700 sm:grid-cols-3 dark:text-stone-300">
+                  {amenities.map((amenity) => (
+                    <div key={amenity} className="flex items-center gap-2">
+                      <span className="text-amber-600 dark:text-amber-400">✓</span>
+                      <span>{amenity}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-amber-600">✓</span>
-                <span>Cozinha equipada</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-amber-600">✓</span>
-                <span>Ar-condicionado</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-amber-600">✓</span>
-                <span>Estacionamento gratuito</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-amber-600">✓</span>
-                <span>Chuveiro com aquecimento</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-amber-600">✓</span>
-                <span>Vista para as serras</span>
-              </div>
-            </div>
-          </div>
+            );
+          })()}
 
           {/* Seção de Feedback com notas e avaliações */}
           <div className="border-t border-stone-200 pt-8 dark:border-stone-800">

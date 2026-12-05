@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "react-day-picker/style.css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #fafaf9;
   --foreground: #1c1917;
@@ -11,6 +13,15 @@
   --rdp-day_button-height: 44px;
   --rdp-day_button-width: 40px;
   --rdp-day_button-border-radius: 10px;
+  color-scheme: light;
+}
+
+.dark {
+  --background: #0c0a09;
+  --foreground: #f5f5f4;
+  --rdp-accent-color: #f59e0b;
+  --rdp-accent-background-color: rgba(245, 158, 11, 0.2);
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -18,13 +29,6 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0c0a09;
-    --foreground: #f5f5f4;
-  }
 }
 
 body {

@@ -53,6 +53,7 @@ export type Database = {
           descricao: string;
           preco_diaria: number;
           preco_fim_de_semana?: number | null;
+          comodidades?: string[] | null;
           max_hospedes: number;
           created_at: string;
           updated_at: string;
@@ -63,6 +64,7 @@ export type Database = {
           descricao?: string;
           preco_diaria: number;
           preco_fim_de_semana?: number | null;
+          comodidades?: string[] | null;
           max_hospedes: number;
           created_at?: string;
           updated_at?: string;
@@ -73,6 +75,7 @@ export type Database = {
           descricao?: string;
           preco_diaria?: number;
           preco_fim_de_semana?: number | null;
+          comodidades?: string[] | null;
           max_hospedes?: number;
           created_at?: string;
           updated_at?: string;

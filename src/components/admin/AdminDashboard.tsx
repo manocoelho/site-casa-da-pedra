@@ -5,8 +5,10 @@ import { Button } from "@/components/ui/Button";
 import { FlatPhotoManager } from "@/components/admin/FlatPhotoManager";
 import { FlatEditModal } from "@/components/admin/FlatEditModal";
 import { FlatBasePriceModal } from "@/components/admin/FlatBasePriceModal";
+import { FlatAmenitiesModal } from "@/components/admin/FlatAmenitiesModal";
 import { FlatCreateModal } from "@/components/admin/FlatCreateModal";
 import { getFlatBasePrices } from "@/lib/pricing";
+import { getFlatAmenities } from "@/lib/amenities";
 import { AdminReservationsManager } from "@/components/admin/AdminReservationsManager";
 import { AdminSiteContentManager } from "@/components/admin/AdminSiteContentManager";
 import { AdminIcalManager } from "@/components/admin/AdminIcalManager";
@@ -49,6 +51,7 @@ export function AdminDashboard({
   );
   const [isEditingFlat, setIsEditingFlat] = useState(false);
   const [isEditingBasePrice, setIsEditingBasePrice] = useState(false);
+  const [isEditingAmenities, setIsEditingAmenities] = useState(false);
   const [isCreatingFlat, setIsCreatingFlat] = useState(false);
 
   const activeFlat = useMemo(
@@ -398,6 +401,19 @@ export function AdminDashboard({
                   <p className="max-w-2xl text-sm leading-relaxed text-stone-600 dark:text-stone-400">
                     {activeFlat.descricao}
                   </p>
+
+                  {/* Prévia rápida das Comodidades inclusas */}
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {getFlatAmenities(activeFlat).map((item) => (
+                      <span
+                        key={item}
+                        className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs text-stone-700 dark:border-stone-800 dark:bg-stone-950/60 dark:text-stone-300"
+                      >
+                        <span className="text-amber-600 dark:text-amber-400">✓</span>
+                        <span>{item}</span>
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="flex shrink-0 flex-col items-start gap-3 border-t border-stone-100 pt-4 sm:items-end sm:border-t-0 sm:pt-0 dark:border-stone-800">
@@ -433,6 +449,13 @@ export function AdminDashboard({
                       onClick={() => setIsEditingBasePrice(true)}
                     >
                       Alterar preço base
+                    </Button>
+                    <Button
+                      variant="outline"
+                      leftIcon={<PencilIcon className="size-4" />}
+                      onClick={() => setIsEditingAmenities(true)}
+                    >
+                      Comodidades inclusas
                     </Button>
                     <Button
                       variant="outline"
@@ -475,6 +498,15 @@ export function AdminDashboard({
                 initialFlatId={activeFlat.id}
                 isOpen={isEditingBasePrice}
                 onClose={() => setIsEditingBasePrice(false)}
+                onUpdated={handleFlatUpdated}
+              />
+
+              {/* Modal de Alterar Comodidades Inclusas */}
+              <FlatAmenitiesModal
+                flats={flats}
+                initialFlatId={activeFlat.id}
+                isOpen={isEditingAmenities}
+                onClose={() => setIsEditingAmenities(false)}
                 onUpdated={handleFlatUpdated}
               />
             </div>
