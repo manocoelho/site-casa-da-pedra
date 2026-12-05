@@ -20,6 +20,7 @@ import { buildInstagramUrl, buildWhatsAppUrl } from "@/lib/contact";
 import { siteConfig } from "@/config/site";
 import { ROUTES } from "@/lib/routes";
 import type { FlatWithPhotos } from "@/types/entities";
+import type { DatePriceMap } from "@/types/pricing";
 
 interface ReservationCardProps {
   flat: FlatWithPhotos;
@@ -28,6 +29,7 @@ interface ReservationCardProps {
   instagram?: string;
   pixDiscountPercent?: number;
   maxInstallments?: number;
+  initialDatePricesMap?: DatePriceMap;
   className?: string;
 }
 
@@ -44,6 +46,7 @@ export function ReservationCard({
   instagram,
   pixDiscountPercent = 10,
   maxInstallments = 6,
+  initialDatePricesMap,
   className = "",
 }: ReservationCardProps) {
   const [copiedPix, setCopiedPix] = useState(false);
@@ -59,7 +62,7 @@ export function ReservationCard({
     nights,
     weekdayPrice,
     weekendPrice,
-    hasDifferentWeekendPrice,
+    currentDayPrice,
     totalPrice,
     pixDiscountAmount,
     pixFinalPrice,
@@ -88,6 +91,7 @@ export function ReservationCard({
     precoFimDeSemana: flat.preco_fim_de_semana,
     pixDiscountPercent,
     maxInstallments,
+    initialDatePricesMap,
   });
 
   const handleCopyPixCode = async () => {
@@ -105,38 +109,25 @@ export function ReservationCard({
     <aside
       className={`flex flex-col gap-5 rounded-3xl border border-stone-200 bg-white p-6 shadow-lg dark:border-stone-800 dark:bg-stone-900 ${className}`}
     >
-      {/* Preço e diária */}
-      <div className="flex flex-col gap-2 border-b border-stone-100 pb-4 dark:border-stone-800">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <span className="text-3xl font-bold tracking-tight text-stone-900 dark:text-stone-50">
-              {formatCurrency(weekdayPrice)}
-            </span>
-            <span className="ml-1.5 text-sm text-stone-500 dark:text-stone-400">
-              / noite {hasDifferentWeekendPrice ? "(seg a sex)" : "(base)"}
-            </span>
-          </div>
-          {pixDiscountPercent > 0 ? (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-              {pixDiscountPercent}% OFF no Pix
-            </span>
-          ) : (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-300">
-              <ClockIcon className="size-3.5" />
-              Mínimo 1 noite
-            </span>
-          )}
+      {/* Preço do dia */}
+      <div className="flex items-baseline justify-between gap-2 border-b border-stone-100 pb-4 dark:border-stone-800">
+        <div>
+          <span className="text-3xl font-bold tracking-tight text-stone-900 dark:text-stone-50">
+            {formatCurrency(currentDayPrice)}
+          </span>
+          <span className="ml-1.5 text-sm text-stone-500 dark:text-stone-400">
+            / noite
+          </span>
         </div>
-
-        {hasDifferentWeekendPrice && (
-          <div className="flex items-center justify-between rounded-xl bg-amber-50/70 px-3 py-1.5 text-xs dark:bg-amber-950/30">
-            <span className="font-medium text-stone-600 dark:text-stone-300">
-              Final de semana (sáb e dom):
-            </span>
-            <span className="font-bold text-amber-800 dark:text-amber-300">
-              {formatCurrency(weekendPrice)} / noite
-            </span>
-          </div>
+        {pixDiscountPercent > 0 ? (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+            {pixDiscountPercent}% OFF no Pix
+          </span>
+        ) : (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-300">
+            <ClockIcon className="size-3.5" />
+            Mínimo 1 noite
+          </span>
         )}
       </div>
 

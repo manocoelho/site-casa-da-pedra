@@ -12,7 +12,11 @@ import {
 import type { DateRange } from "react-day-picker";
 import { getBrowserReservationsService } from "@/services/reservations";
 import { getBrowserPricingService } from "@/services/pricing";
-import { getFlatBasePrices, resolveNightPrice } from "@/lib/pricing";
+import {
+  getBrazilTodayIso,
+  getFlatBasePrices,
+  resolveNightPrice,
+} from "@/lib/pricing";
 import { playSuccessChime } from "@/lib/sound";
 import type { Reservation } from "@/types/entities";
 import type { OccupiedDateRange } from "@/types/reservations";
@@ -30,6 +34,7 @@ interface UseReservationOptions {
   precoFimDeSemana?: number | string | null;
   pixDiscountPercent?: number;
   maxInstallments?: number;
+  initialDatePricesMap?: DatePriceMap;
   onSuccess?: (reservation: Reservation) => void;
 }
 
@@ -49,11 +54,14 @@ export function useReservation({
   precoFimDeSemana,
   pixDiscountPercent = 10,
   maxInstallments = 6,
+  initialDatePricesMap,
   onSuccess,
 }: UseReservationOptions) {
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
   const [occupiedRanges, setOccupiedRanges] = useState<OccupiedDateRange[]>([]);
-  const [datePricesMap, setDatePricesMap] = useState<DatePriceMap>({});
+  const [datePricesMap, setDatePricesMap] = useState<DatePriceMap>(
+    initialDatePricesMap ?? {},
+  );
   const [isLoadingAvailability, setIsLoadingAvailability] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
@@ -366,6 +374,30 @@ export function useReservation({
     return nightlyBreakdown.reduce((acc, item) => acc + item.price, 0);
   }, [nightlyBreakdown]);
 
+  // Preço do dia atual (hoje) ou do dia selecionado pelo cliente no calendário
+  const currentDayPrice = useMemo(() => {
+    if (dateRange?.from) {
+      if (nights > 0 && totalPrice > 0) {
+        return Math.round((totalPrice / nights) * 100) / 100;
+      }
+      const clickedIso = format(dateRange.from, "yyyy-MM-dd");
+      return resolveNightPrice(
+        clickedIso,
+        weekdayPrice,
+        weekendPrice,
+        datePricesMap,
+      ).price;
+    }
+
+    const todayIso = getBrazilTodayIso();
+    return resolveNightPrice(
+      todayIso,
+      weekdayPrice,
+      weekendPrice,
+      datePricesMap,
+    ).price;
+  }, [dateRange, nights, totalPrice, weekdayPrice, weekendPrice, datePricesMap]);
+
   // Cálculos de desconto Pix (ex.: 10%) e preço final conforme forma de pagamento
   const pixDiscountAmount = useMemo(() => {
     if (totalPrice <= 0 || pixDiscountPercent <= 0) return 0;
@@ -510,6 +542,7 @@ export function useReservation({
     weekdayPrice,
     weekendPrice,
     hasDifferentWeekendPrice,
+    currentDayPrice,
     totalPrice,
     pixDiscountPercent,
     pixDiscountAmount,

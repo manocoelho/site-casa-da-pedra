@@ -109,6 +109,47 @@ export function resolveNightPrice(
 }
 
 /**
+ * Retorna a data atual no fuso horário do Brasil (America/Sao_Paulo) no formato 'YYYY-MM-DD'.
+ */
+export function getBrazilTodayIso(now: Date = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Sao_Paulo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(now);
+    const year = parts.find((p) => p.type === "year")?.value;
+    const month = parts.find((p) => p.type === "month")?.value;
+    const day = parts.find((p) => p.type === "day")?.value;
+    if (year && month && day) {
+      return `${year}-${month}-${day}`;
+    }
+  } catch {
+    // Fallback abaixo
+  }
+  return format(now, "yyyy-MM-dd");
+}
+
+/**
+ * Retorna o preço vigente do dia de hoje para um flat (considerando tarifa especial da data de hoje,
+ * ou preço de fim de semana / dia útil conforme o dia atual).
+ */
+export function getTodayFlatPrice(
+  flat: {
+    preco_diaria?: number | string | null;
+    preco_fim_de_semana?: number | string | null;
+  },
+  datePricesMap?: DatePriceMap,
+  now: Date = new Date(),
+): number {
+  const { weekdayPrice, weekendPrice } = getFlatBasePrices(flat);
+  const todayIso = getBrazilTodayIso(now);
+  return resolveNightPrice(todayIso, weekdayPrice, weekendPrice, datePricesMap)
+    .price;
+}
+
+/**
  * Faz o parse de um valor monetário digitado em português (ex.: "450,00" ou "1.200,50" ou "450").
  */
 export function parseCurrencyInput(raw: string): number {

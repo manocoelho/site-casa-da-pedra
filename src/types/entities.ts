@@ -13,8 +13,11 @@ export type FlatUpdate = TablesUpdate<"flats">;
 export type FlatPhoto = Tables<"flat_photos">;
 export type FlatPhotoInsert = TablesInsert<"flat_photos">;
 
-/** Flat com suas fotos (join flats + flat_photos). */
-export type FlatWithPhotos = Flat & { flat_photos: FlatPhoto[] };
+/** Flat com suas fotos (join flats + flat_photos) e preço vigente do dia quando pré-calculado. */
+export type FlatWithPhotos = Flat & {
+  flat_photos: FlatPhoto[];
+  today_price?: number;
+};
 
 export type ReservationStatus = Enums<"reservation_status">;
 export type Reservation = Tables<"reservations">;

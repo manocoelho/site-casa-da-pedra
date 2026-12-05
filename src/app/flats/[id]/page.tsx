@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createFlatsService } from "@/services/flats";
 import { createFeedbacksService } from "@/services/feedbacks";
 import { createSiteSettingsService } from "@/services/siteSettings";
+import { createPricingService } from "@/services/pricing";
 import { ImageCarousel, type CarouselImage } from "@/components/ui/ImageCarousel";
 import { ReservationCard } from "@/components/reservations/ReservationCard";
 import { FeedbackSection } from "@/components/feedbacks/FeedbackSection";
@@ -42,13 +43,16 @@ export default async function FlatDetailsPage({ params }: FlatPageProps) {
   const flatsService = createFlatsService(supabase);
   const feedbacksService = createFeedbacksService(supabase);
   const siteSettingsService = createSiteSettingsService(supabase);
+  const pricingService = createPricingService(supabase);
 
-  const [flat, initialFeedbacks, { data: userData }, siteSettings] = await Promise.all([
-    flatsService.getById(id),
-    feedbacksService.listByFlat(id),
-    supabase.auth.getUser(),
-    siteSettingsService.getSettings(),
-  ]);
+  const [flat, initialFeedbacks, { data: userData }, siteSettings, initialDatePricesMap] =
+    await Promise.all([
+      flatsService.getById(id),
+      feedbacksService.listByFlat(id),
+      supabase.auth.getUser(),
+      siteSettingsService.getSettings(),
+      pricingService.getDatePricesMap(id),
+    ]);
 
   if (!flat) {
     notFound();
@@ -161,6 +165,7 @@ export default async function FlatDetailsPage({ params }: FlatPageProps) {
             instagram={siteSettings.instagram}
             pixDiscountPercent={siteSettings.pix_discount_percent}
             maxInstallments={siteSettings.max_installments}
+            initialDatePricesMap={initialDatePricesMap}
           />
         </div>
       </div>
